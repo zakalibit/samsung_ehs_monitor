@@ -70,6 +70,19 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
             'estimated_cop_7d': 'sensor.renamed_week'}, 'EHS')
         self.assertEqual(result['views'][0]['cards'][0]['week_entity'], 'sensor.renamed_week')
 
+    def test_temperature_reference_resolves_and_is_optional(self):
+        template = {'views': [{'cards': [{'type': 'custom:samsung-ehs-flow-return-row',
+            'entity': 'room_temperature', 'return_entity': 'cooling_setpoint',
+            'reference_entity': 'temperature_reference', 'name': 'Controller actual/target'}]}]}
+        sensors = {'room_temperature': 'sensor.actual', 'cooling_setpoint': 'sensor.target',
+                   'temperature_reference': 'sensor.renamed_reference'}
+        card = self.scope['build_dashboard'](template, sensors, 'EHS')['views'][0]['cards'][0]
+        self.assertEqual(card['reference_entity'], 'sensor.renamed_reference')
+        sensors.pop('temperature_reference')
+        card = self.scope['build_dashboard'](template, sensors, 'EHS')['views'][0]['cards'][0]
+        self.assertNotIn('reference_entity', card)
+        self.assertEqual(card['name'], 'Controller actual/target')
+
     def entity(self, key, eid, disabled=None, device='pump1', platform='samsung_ehs_monitor'):
         return NS(unique_id=f'{device}_{key}', entity_id=eid, domain='sensor',
                   platform=platform, disabled_by=disabled)

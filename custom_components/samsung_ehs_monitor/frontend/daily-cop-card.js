@@ -135,6 +135,14 @@ function samsungEHSRegisterRowsAndDailyCard() {
     }
 
     set hass(hass) {
+      if (!this.config) return;
+      if (this.config.reference_entity) {
+        const reference = hass.states[this.config.reference_entity]?.state;
+        const label = reference === 'air' ? 'Indoor' : reference === 'water' ? 'Water control' : 'Controller';
+        this.shadowRoot.querySelector('.name').textContent = `${label} actual/target`;
+        this.shadowRoot.querySelector('ha-icon').setAttribute('icon',
+          reference === 'air' ? 'mdi:home-thermometer' : reference === 'water' ? 'mdi:thermometer-water' : 'mdi:thermometer');
+      }
       const fields = [['entity', '°C'], ['return_entity', '°C']];
       if (this.config.outdoor_entity) fields.push(['outdoor_entity', '°C']);
       this.renderValues(hass, fields);

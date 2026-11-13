@@ -21,8 +21,13 @@ views:
           - type: custom:samsung-ehs-flow-return-row
             entity: sensor.samsung_ehs_monitor_room_temperature
             return_entity: sensor.samsung_ehs_monitor_cooling_setpoint
-            name: Indoor actual/requested
-            icon: mdi:home-thermometer
+            reference_entity: sensor.samsung_ehs_monitor_temperature_reference
+            name: Controller actual/target
+            icon: mdi:thermometer
+          - entity: sensor.samsung_ehs_monitor_operating_mode
+            name: Operating mode
+          - entity: sensor.samsung_ehs_monitor_temperature_reference
+            name: Temperature reference
           - entity: sensor.samsung_ehs_monitor_water_flow_rate
             name: Water flow
             icon: mdi:waves-arrow-right
@@ -96,9 +101,9 @@ views:
           - entity: sensor.samsung_ehs_monitor_outdoor_temperature
             name: Outdoor
           - entity: sensor.samsung_ehs_monitor_room_temperature
-            name: Indoor
+            name: Controller actual (air/water)
           - entity: sensor.samsung_ehs_monitor_cooling_setpoint
-            name: Target
+            name: Controller target (air/water)
           - entity: sensor.samsung_ehs_monitor_discharge_gas_temperature
             name: Compressor discharge gas
       - type: history-graph
@@ -123,13 +128,13 @@ views:
       - type: custom:samsung-ehs-history-bar-card
         stacked: false
         overlay: true
-        title: Outdoor and indoor temperatures · today, hourly averages
+        title: Outdoor and controller temperatures · today, hourly averages
         period: day
         entities:
           - entity: sensor.samsung_ehs_monitor_outdoor_temperature
             name: Outdoors
           - entity: sensor.samsung_ehs_monitor_room_temperature
-            name: Indoors
+            name: Controller actual (air/water)
       - type: custom:samsung-ehs-history-bar-card
         stacked: false
         overlay: true

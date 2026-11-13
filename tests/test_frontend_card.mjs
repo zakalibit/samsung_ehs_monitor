@@ -176,6 +176,29 @@ const temperatures = new Temperatures();
 temperatures.setConfig({entity:'sensor.flow',return_entity:'sensor.return'});
 temperatures.hass = {language:'en',states:{'sensor.flow':{state:'31'},'sensor.return':{state:'27'}}};
 assert.equal(temperatures.shadowRoot.querySelector('.values').textContent, '31°C / 27°C');
+// Samsung reuses its controller temperature fields when air/water reference changes.
+temperatures.setConfig({entity:'sensor.flow',return_entity:'sensor.return',
+  reference_entity:'sensor.reference',name:'Controller actual/target'});
+const controlHass = {language:'en',states:{'sensor.flow':{state:'40'},
+  'sensor.return':{state:'41.2'},'sensor.reference':{state:'water'}}};
+temperatures.hass = controlHass;
+assert.equal(temperatures.shadowRoot.querySelector('.name').textContent, 'Water control actual/target');
+assert.equal(temperatures.shadowRoot.querySelector('.values').textContent, '40°C / 41.2°C');
+assert.equal(temperatures.shadowRoot.querySelector('ha-icon').attributes.icon, 'mdi:thermometer-water');
+controlHass.states['sensor.reference'].state = 'air';
+temperatures.hass = controlHass;
+assert.equal(temperatures.shadowRoot.querySelector('.name').textContent, 'Indoor actual/target');
+for (const reference of ['unknown', 'unavailable', 'unexpected']) {
+  controlHass.states['sensor.reference'].state = reference;
+  temperatures.hass = controlHass;
+  assert.equal(temperatures.shadowRoot.querySelector('.name').textContent, 'Controller actual/target');
+}
+delete controlHass.states['sensor.reference'];
+temperatures.hass = controlHass;
+assert.equal(temperatures.shadowRoot.querySelector('.name').textContent, 'Controller actual/target');
+temperatures.setConfig({entity:'sensor.flow',return_entity:'sensor.return',name:'Flow/Return'});
+temperatures.hass = controlHass;
+assert.equal(temperatures.shadowRoot.querySelector('.name').textContent, 'Flow/Return');
 console.log('Compressor and temperature row formatting checks passed, including zero/missing readings');
 
 const PowerRow = elements.get('samsung-ehs-power-row');

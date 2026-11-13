@@ -29,6 +29,13 @@ def build_dashboard(template, sensors, title):
             return None
         result = {key: (sensors[item] if key in entity_fields else resolve(item))
                   for key, item in value.items()}
+        # Optional context: retain the readings with a neutral label if disabled.
+        if "reference_entity" in result:
+            reference = sensors.get(value["reference_entity"])
+            if reference:
+                result["reference_entity"] = reference
+            else:
+                result.pop("reference_entity")
         if "entities" in result and not result["entities"]:
             return None
         return result
