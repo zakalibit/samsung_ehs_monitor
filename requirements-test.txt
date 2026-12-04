@@ -1,0 +1,4 @@
+aiohttp
+PyYAML
+smartthings-local==0.1.26
+voluptuous

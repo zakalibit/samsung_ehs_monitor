@@ -1,4 +1,4 @@
-"""Read-only Samsung EHS entities from SmartThings API (no commands)."""
+"""Samsung EHS sensors from cloud or direct local readings."""
 from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
@@ -90,7 +90,7 @@ class SamsungEHSSensor(CoordinatorEntity, SensorEntity):
             report = read(self.coordinator.data, "main", "powerConsumptionReport", "powerConsumption")
             report = report if isinstance(report, dict) else {}
             return {
-                "power_source": "Samsung SmartThings",
+                "power_source": self.coordinator.data.get("_source", "Samsung SmartThings"),
                 **(self.coordinator.data.get("_cop_match", {}) if self.key == "estimated_cop" else {}),
                 "power_consumption_start": report.get("start"),
                 "power_consumption_end": report.get("end"),

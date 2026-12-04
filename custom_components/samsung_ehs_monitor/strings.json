@@ -2,9 +2,10 @@
   "config": {
     "step": {
       "user": {
-        "title": "Connect to SmartThings",
-        "description": "Reuse a configured Home Assistant SmartThings connection with automatic token refresh, or provide a manual access token.",
+        "title": "Connect to your Samsung EHS",
+        "description": "Connect directly to the heat pump over your local network, reuse a SmartThings connection, or provide a manual cloud token.",
         "menu_options": {
+          "local": "Connect locally by IP address",
           "smartthings": "Reuse a SmartThings connection",
           "token": "Enter a manual access token"
         }
@@ -29,6 +30,14 @@
         "data": {
           "smartthings_entry": "SmartThings connection"
         }
+      },
+      "local": {
+        "title": "Connect directly over your local network",
+        "description": "Enter the heat pump Wi-Fi kit IP address. Leave the secure UDP port at 0 to discover it automatically. No Samsung account, API token or LocalThings installation is needed. A private client certificate is generated locally. When reconfiguring, select the same physical heat pump to preserve its entities and stored history. Stop other local integrations using this appliance before connecting.",
+        "data": {
+          "local_host": "Appliance IP address",
+          "local_port": "Secure UDP port (0 = automatic)"
+        }
       }
     },
     "error": {
@@ -36,18 +45,21 @@
       "cannot_connect": "Unable to use SmartThings. Check that the selected connection is loaded and working, or try again later.",
       "no_devices": "No compatible EHS device is accessible through this connection. When reconfiguring, the existing heat pump must be accessible.",
       "invalid_device": "Please select a listed device.",
-      "invalid_connection": "Select a listed SmartThings connection."
+      "invalid_connection": "Select a listed connection.",
+      "invalid_local_address": "Enter a valid IP address and a UDP port from 0 to 65535.",
+      "local_auth": "The appliance rejected local authentication. This firmware may require credentials other than the automatic certificate.",
+      "local_unavailable": "Unable to read a supported EHS heat pump locally. Check the IP, local network access and UDP port. Stop other local clients. Supported board: TP1X_DA_AC_EHS_01001_0000."
     },
     "abort": {
       "already_configured": "This device is already configured.",
-      "no_smartthings": "First add the built-in SmartThings integration in Settings \u2192 Devices & services, then try again. Alternatively, go back and enter a manual access token."
+      "no_smartthings": "First add the built-in SmartThings integration in Settings → Devices & services, then try again. Alternatively, go back and enter a manual access token."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Samsung EHS settings",
-        "description": "Select the Shelly (or other) power sensor measuring the heat pump. Supports W or kW. This replaces Samsung instantaneous power for live COP and daily energy/COP; seven-day electricity still uses the Samsung energy counter. Clear the selection to use Samsung again. If the chosen sensor is unavailable, live power and COP remain unknown without fallback. Enable the managed dashboard to add a sidebar dashboard for this heat pump. Sensor IDs are resolved automatically. Disable it to remove only the managed dashboard. Copy its configuration to a separate dashboard for customization. To download a fresh SmartThings API status response as JSON, close this dialog and choose Download diagnostics from the integration entry\u2019s three-dot menu. Optional Emoncms publishing sends finalized paired heat/electricity with a 30-minute delay. Live electrical power and temperatures are sent to node 27 automatically, using the same sensor input names as emoncms_history. Corrected paired data uses node 28. Remove the separate emoncms_history uploader for these sensors to avoid duplicate writers. Enter the write key locally; leave it blank to keep the saved key. Changing the power source or timezone requires a new destination node.",
+        "description": "Select the Shelly (or other) power sensor measuring the heat pump. Supports W or kW. This replaces Samsung instantaneous power for live COP and daily energy/COP; seven-day electricity still uses the Samsung energy counter. Clear the selection to use Samsung again. If the chosen sensor is unavailable, live power and COP remain unknown without fallback. Enable the managed dashboard to add a sidebar dashboard for this heat pump. Sensor IDs are resolved automatically. Disable it to remove only the managed dashboard. Copy its configuration to a separate dashboard for customization. To download a fresh cloud or local status response as JSON, close this dialog and choose Download diagnostics from the integration entry’s three-dot menu. Optional Emoncms publishing sends finalized paired heat/electricity with a 30-minute delay. Live electrical power and temperatures are sent to node 27 automatically, using the same sensor input names as emoncms_history. Corrected paired data uses node 28. Remove the separate emoncms_history uploader for these sensors to avoid duplicate writers. Enter the write key locally; leave it blank to keep the saved key. Changing the power source or timezone requires a new destination node.",
         "data": {
           "power_sensor": "External electrical power sensor (optional)",
           "create_dashboard": "Create Samsung EHS dashboard",

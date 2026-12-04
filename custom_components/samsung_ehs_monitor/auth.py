@@ -1,4 +1,4 @@
-"""Manual tokens or authentication shared with the built-in SmartThings integration."""
+"""Direct local access, manual tokens, or a shared SmartThings cloud connection."""
 import asyncio
 
 from aiohttp import ClientError, ClientResponseError
@@ -8,10 +8,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import SmartThingsAuthError, SmartThingsClient, SmartThingsError
 from .const import CONF_SMARTTHINGS_ENTRY, CONF_TOKEN
+from .local_api import LocalEHSClient
 
 
 async def async_create_client(hass, data):
     """Resolve the source connection anew for every request, including after reloads."""
+    if data.get("local_host"):
+        return LocalEHSClient(hass, data)
     source_id = data.get(CONF_SMARTTHINGS_ENTRY)
     if not source_id:
         token = data.get(CONF_TOKEN)

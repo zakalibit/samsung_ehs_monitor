@@ -9,6 +9,8 @@ views:
         title: At a glance
         show_header_toggle: false
         entities:
+          - entity: heating_power
+            name: Heating power
           - type: custom:samsung-ehs-flow-return-row
             entity: water_flow_temperature
             return_entity: water_return_temperature

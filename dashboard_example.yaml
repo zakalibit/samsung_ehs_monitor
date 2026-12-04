@@ -13,6 +13,8 @@ views:
         title: At a glance
         show_header_toggle: false
         entities:
+          - entity: switch.samsung_ehs_monitor_heating_power
+            name: Heating power
           - type: custom:samsung-ehs-flow-return-row
             entity: sensor.samsung_ehs_monitor_water_flow_temperature
             return_entity: sensor.samsung_ehs_monitor_water_return_temperature

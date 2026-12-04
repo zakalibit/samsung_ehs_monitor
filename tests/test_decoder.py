@@ -121,5 +121,12 @@ class DecoderTests(unittest.TestCase):
         self.assertEqual(values['water_flow_rate'], 20)
         self.assertAlmostEqual(values['thermal_power'], 4.188)
 
+    def test_flow_high_byte_and_invalid_encoding(self):
+        packet = bytearray(31)
+        packet[6:8] = (300).to_bytes(2, 'big')
+        self.assertEqual(decoder.packet_readings(inside=packet)['water_flow_rate'], 30)
+        packet[6:8] = (0x8000).to_bytes(2, 'big')
+        self.assertIsNone(decoder.packet_readings(inside=packet)['water_flow_rate'])
+
 if __name__ == '__main__':
     unittest.main()

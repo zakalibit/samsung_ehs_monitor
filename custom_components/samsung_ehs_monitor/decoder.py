@@ -93,10 +93,13 @@ def packet_readings(inside=None, outside=None):
         "compressor_target_frequency", "discharge_temperature", "thermal_power",
     )}
     if inside is not None:
+        # EHS flow is a two-byte counter in tenths of L/min, not byte 7
+        # alone. Keep out-of-range/sentinel encodings out of heat accounting.
+        flow_rate = int.from_bytes(inside[6:8], "big") / 10
         result.update(
             water_return_temperature=inside[2] - 55,
             water_flow_temperature=inside[3] - 55,
-            water_flow_rate=round(inside[7] / 10, 1),
+            water_flow_rate=flow_rate if flow_rate <= 100 else None,
             circulation_pump_speed=inside[8] if inside[8] <= 100 else None,
         )
     if outside is not None:

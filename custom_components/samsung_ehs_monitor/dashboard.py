@@ -66,7 +66,8 @@ class SamsungEHSDashboard(LovelaceConfig):
             entity.unique_id[len(prefix):]: entity.entity_id
             for entity in er.async_entries_for_config_entry(
                 er.async_get(self.hass), self.entry.entry_id)
-            if entity.platform == DOMAIN and entity.domain == "sensor"
+            if entity.platform == DOMAIN and entity.domain in {"sensor", "switch"}
+            and (entity.domain != "switch" or self.entry.data.get("local_host"))
             and entity.unique_id.startswith(prefix) and entity.disabled_by is None
         }
         self._entity_ids = set(sensors.values())
@@ -89,7 +90,7 @@ class SamsungEHSDashboard(LovelaceConfig):
         previous_id = data.get("changes", {}).get("entity_id")
         entries = er.async_entries_for_config_entry(er.async_get(self.hass), self.entry.entry_id)
         current_ids = {entity.entity_id for entity in entries
-                       if entity.platform == DOMAIN and entity.domain == "sensor"}
+                       if entity.platform == DOMAIN and entity.domain in {"sensor", "switch"}}
         if entity_id in self._entity_ids | current_ids or previous_id in self._entity_ids:
             self._entity_ids = current_ids
             self._config_updated()

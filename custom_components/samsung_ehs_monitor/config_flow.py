@@ -1,6 +1,7 @@
-"""Choose a manual token or an existing SmartThings connection."""
+"""Choose a direct local connection or a SmartThings cloud connection."""
 from __future__ import annotations
 
+from ipaddress import ip_address
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -10,6 +11,7 @@ from homeassistant.core import callback
 from .emoncms import valid_url
 from .api import SmartThingsAuthError, SmartThingsError, is_ehs_status
 from .auth import async_create_client
+from .local_api import LocalEHSClient
 from .const import CONF_DEVICE_ID, CONF_TOKEN, CONF_POWER_SENSOR, CONF_CREATE_DASHBOARD, CONF_SMARTTHINGS_ENTRY, DOMAIN, CONF_EMONCMS_ENABLED, CONF_EMONCMS_URL, CONF_EMONCMS_NODE, CONF_EMONCMS_KEY, CONF_EMONCMS_LIVE_NODE
 
 
@@ -29,7 +31,58 @@ class SamsungEHSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._entry_to_update = None
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=["smartthings", "token"])
+        return self.async_show_menu(step_id="user", menu_options=["local", "smartthings", "token"])
+
+    async def async_step_local(self, user_input=None):
+        previous = self._entry_to_update.data if self._entry_to_update else {}
+        errors = {}
+        if user_input is not None:
+            try:
+                host = str(ip_address(user_input["local_host"].strip()))
+                port = user_input.get("local_port", 0)
+                if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+                    raise ValueError
+            except ValueError:
+                errors["base"] = "invalid_local_address"
+            else:
+                candidate = {"local_host": host, "local_port": port}
+                for key in ("local_certificate", "local_private_key", "local_device_id"):
+                    if key in previous:
+                        candidate[key] = previous[key]
+                # Probe through the existing client's lock when reconfiguring;
+                # it closes the old session before opening a temporary one.
+                coordinator = self.hass.data.get(DOMAIN, {}).get(
+                    self._entry_to_update.entry_id) if self._entry_to_update else None
+                current = getattr(coordinator, "client", None)
+                client = current if isinstance(current, LocalEHSClient) else LocalEHSClient(self.hass, candidate)
+                try:
+                    auth = await client.async_probe(candidate)
+                except SmartThingsAuthError:
+                    errors["base"] = "local_auth"
+                except SmartThingsError:
+                    errors["base"] = "local_unavailable"
+                else:
+                    chosen = auth["local_device_id"]
+                    if self._entry_to_update:
+                        data = self._without_auth(previous)
+                        data.update(auth)
+                        result = self.async_update_and_abort(self._entry_to_update, data=data)
+                        self.hass.config_entries.async_schedule_reload(self._entry_to_update.entry_id)
+                        return result
+                    await self.async_set_unique_id(chosen)
+                    self._abort_if_unique_id_configured()
+                    return self.async_create_entry(
+                        title="Samsung EHS (local)", data={**auth, CONF_DEVICE_ID: chosen})
+        return self.async_show_form(step_id="local", data_schema=vol.Schema({
+            vol.Required("local_host", default=previous.get("local_host", "")): str,
+            vol.Optional("local_port", default=previous.get("local_port", 0)): int,
+        }), errors=errors)
+
+    @staticmethod
+    def _without_auth(data):
+        return {key: value for key, value in data.items() if key not in {
+            CONF_TOKEN, "auth_implementation", CONF_SMARTTHINGS_ENTRY,
+            "local_host", "local_port", "local_device_id", "local_certificate", "local_private_key"}}
 
     async def async_step_smartthings(self, user_input=None):
         connections = {
@@ -75,7 +128,8 @@ class SamsungEHSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 device_id = device.get("deviceId")
                 if not device_id:
                     continue
-                if self._entry_to_update and device_id != self._entry_to_update.data[CONF_DEVICE_ID]:
+                if (self._entry_to_update and device_id != self._entry_to_update.data[CONF_DEVICE_ID]
+                        and device_id != self._entry_to_update.data.get("local_device_id")):
                     continue
                 try:
                     status = await client.status(device_id)
@@ -105,8 +159,7 @@ class SamsungEHSConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_device"
             elif self._entry_to_update:
                 # Keep the device identity, options, entities and stored history.
-                data = {key: value for key, value in self._entry_to_update.data.items()
-                        if key not in {CONF_TOKEN, "auth_implementation", CONF_SMARTTHINGS_ENTRY}}
+                data = self._without_auth(self._entry_to_update.data)
                 data.update(self._auth)
                 result = self.async_update_and_abort(self._entry_to_update, data=data)
                 self.hass.config_entries.async_schedule_reload(self._entry_to_update.entry_id)

@@ -1,4 +1,4 @@
-"""Constants for the read-only Samsung EHS Monitor integration."""
+"""Constants for Samsung EHS monitoring and local operating power control."""
 DOMAIN = "samsung_ehs_monitor"
 CONF_TOKEN = "token"
 CONF_DEVICE_ID = "device_id"

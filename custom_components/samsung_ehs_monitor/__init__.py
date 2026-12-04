@@ -1,4 +1,4 @@
-"""Samsung EHS Monitor: read-only SmartThings status polling."""
+"""Samsung EHS monitoring with cloud or direct local readings and local power control."""
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +9,7 @@ from pathlib import Path
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import Platform, EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
@@ -31,7 +31,7 @@ from .api import SmartThingsAuthError, SmartThingsClient, SmartThingsError
 from .const import DOMAIN, CONF_TOKEN, CONF_DEVICE_ID, CONF_POWER_SENSOR, DEFAULT_SCAN_INTERVAL, CONF_EMONCMS_ENABLED, CONF_EMONCMS_URL, CONF_EMONCMS_NODE, CONF_EMONCMS_KEY, CONF_EMONCMS_LIVE_NODE
 
 LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 
 
 class SamsungEHSCoordinator(DataUpdateCoordinator[dict]):
@@ -238,10 +238,10 @@ class SamsungEHSCoordinator(DataUpdateCoordinator[dict]):
             return data
         except SmartThingsAuthError as exc:
             self.record_failure("API status", str(exc))
-            raise ConfigEntryAuthFailed("SmartThings token no longer authorised") from exc
+            raise ConfigEntryAuthFailed(str(exc)) from exc
         except SmartThingsError as exc:
             self.record_failure("API status", str(exc))
-            raise UpdateFailed("SmartThings status retrieval failed") from exc
+            raise UpdateFailed(str(exc)) from exc
 
 
 async def async_setup(hass: HomeAssistant, config) -> bool:
@@ -285,8 +285,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry.options[CONF_EMONCMS_KEY], coordinator.power_sensor, hass.config.time_zone,
             live_node=entry.options.get(CONF_EMONCMS_LIVE_NODE, 27))
         await coordinator.publisher.load(datetime.now(timezone.utc).timestamp())
-    await coordinator.async_config_entry_first_refresh()
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except BaseException:
+        if entry.data.get("local_host"):
+            await coordinator.client.async_close()
+        raise
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    if entry.data.get("local_host"):
+        async def close_local_session(event):
+            await coordinator.client.async_close()
+        entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, close_local_session))
     if coordinator.power_sensor:
         entry.async_on_unload(async_track_state_change_event(
             hass, [coordinator.power_sensor], coordinator.external_power_changed))
@@ -294,8 +303,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if coordinator.publisher is not None:
         entry.async_on_unload(async_track_time_interval(hass, coordinator.live_publish_tick, timedelta(seconds=30)))
     entry.async_on_unload(entry.add_update_listener(async_update_options))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await async_setup_dashboard(hass, entry)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        await async_setup_dashboard(hass, entry)
+    except BaseException:
+        if entry.data.get("local_host"):
+            await coordinator.client.async_close()
+        raise
     return True
 
 
@@ -310,6 +324,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
         coordinator = hass.data[DOMAIN][entry.entry_id]
+        if entry.data.get("local_host"):
+            await coordinator.client.async_close()
         coordinator.publisher = None  # Stop heartbeat scheduling before awaiting shutdown.
         for task in (coordinator.publisher_task, coordinator.publisher_live_task):
             if task is not None and not task.done():

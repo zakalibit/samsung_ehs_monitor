@@ -212,8 +212,8 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
             NS(entry_id='source', title='House'), NS(entry_id='another', title='Office')]))
         self.flow.hass = NS(config_entries=self.entries)
 
-    async def test_exactly_two_options_and_source_selection(self):
-        self.assertEqual((await self.flow.async_step_user())['menu_options'], ['smartthings', 'token'])
+    async def test_connection_options_and_cloud_source_selection(self):
+        self.assertEqual((await self.flow.async_step_user())['menu_options'], ['local', 'smartthings', 'token'])
         result = await self.flow.async_step_smartthings()
         self.assertEqual(result['data_schema']['smartthings_entry'], {'source': 'House', 'another': 'Office'})
         self.entries.async_entries.assert_called_with('smartthings')
@@ -233,7 +233,7 @@ class FlowTests(unittest.IsolatedAsyncioTestCase):
         self.factory.assert_not_awaited()
         self.entries.async_entries.return_value = []
         self.assertEqual((await self.flow.async_step_smartthings())['reason'], 'no_smartthings')
-        self.assertEqual((await self.flow.async_step_user())['menu_options'], ['smartthings', 'token'])
+        self.assertEqual((await self.flow.async_step_user())['menu_options'], ['local', 'smartthings', 'token'])
 
     async def test_reconfiguration_preserves_identity_and_clears_old_credentials(self):
         for old in ({'token': {'access_token': 'old'}, 'auth_implementation': 'old-app'},

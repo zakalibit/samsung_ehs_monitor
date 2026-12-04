@@ -220,12 +220,31 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
 
     def test_bundled_template_uses_known_unique_id_keys(self):
         import re
-        sensor_source = (BASE / 'sensor.py').read_text()
+        sensor_source = (BASE / 'sensor.py').read_text() + (BASE / 'switch.py').read_text()
         keys = re.findall(r'entity: (\w+)', (BASE / 'dashboard.yaml').read_text())
         self.assertGreater(len(keys), 25)
         for key in keys:
             self.assertTrue(f'"{key}"' in sensor_source or key.startswith('fsv_') or key in {'cycle_indoor', 'cycle_outdoor'}, key)
         self.assertNotIn('kitchen_', (BASE / 'dashboard.yaml').read_text())
+
+    async def test_local_power_switch_resolves_and_follows_registry_rename(self):
+        self.entry.data['local_host'] = '192.0.2.1'
+        power = self.entity('heating_power', 'switch.heating')
+        power.domain = 'switch'
+        self.entities.append(power)
+        template = {'views': [{'cards': [{'type': 'entities', 'entities': [{'entity': 'heating_power'}]}]}]}
+        dashboard = self.scope['SamsungEHSDashboard'](self.hass, self.entry, template, 'ehs-test')
+        result = await dashboard.async_load(False)
+        self.assertEqual(result['views'][0]['cards'][0]['entities'][0]['entity'], 'switch.heating')
+        power.entity_id = 'switch.renamed'
+        dashboard.registry_changed(NS(data={'action': 'update', 'entity_id': 'switch.renamed',
+                                            'changes': {'entity_id': 'switch.heating'}}))
+        dashboard._config_updated.assert_called_once()
+        power.disabled_by = 'user'
+        self.assertEqual((await dashboard.async_load(False))['views'][0]['cards'], [])
+        power.disabled_by = None
+        self.entry.data.pop('local_host')
+        self.assertEqual((await dashboard.async_load(False))['views'][0]['cards'], [])
 
 
 if __name__ == '__main__':
