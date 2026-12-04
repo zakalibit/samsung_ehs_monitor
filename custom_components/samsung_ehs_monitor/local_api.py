@@ -106,7 +106,17 @@ def status_from_resources(resources, received):
         report["power"] = watts * (1000 if power_unit == "kW" else 1)
     # Counter timestamps are receipt times of real GETs, never cache rereads.
     put(main, "powerConsumptionReport", "powerConsumption", report)
-    return {"components": {"main": main, "INDOOR1": indoor}, "_source": "Local OCF"}
+    supported = resources.get("/mode/vs/0", {}).get(_PREFIX + "supportedModes")
+    controls = {
+        "supported_modes": [mode.lower() for mode in supported if mode in ("Heat", "Cool", "Auto")]
+        if isinstance(supported, list) else [],
+        "minimum_temperature": celsius("minimum"),
+        "maximum_temperature": celsius("maximum"),
+    }
+    increment = _numeric(temp.get(_PREFIX + "increment"))
+    controls["temperature_step"] = (increment * 5 / 9 if unit in ("Fahrenheit", "F", "°F") else increment)
+    return {"components": {"main": main, "INDOOR1": indoor}, "_source": "Local OCF",
+            "_local_controls": controls}
 
 
 class LocalEHSClient:
@@ -156,6 +166,14 @@ class LocalEHSClient:
     async def set_power(self, enabled):
         async with self._lock:
             await self._execute(lambda: self._get_transport().set_power(enabled))
+
+    async def set_mode(self, mode):
+        async with self._lock:
+            await self._execute(lambda: self._get_transport().set_mode(mode))
+
+    async def set_temperature(self, temperature):
+        async with self._lock:
+            await self._execute(lambda: self._get_transport().set_temperature(temperature))
 
     def _close(self):
         if self._transport is not None:

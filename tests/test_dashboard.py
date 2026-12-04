@@ -220,12 +220,28 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
 
     def test_bundled_template_uses_known_unique_id_keys(self):
         import re
-        sensor_source = (BASE / 'sensor.py').read_text() + (BASE / 'switch.py').read_text()
+        sensor_source = (BASE / 'sensor.py').read_text() + (BASE / 'switch.py').read_text() + (BASE / 'climate.py').read_text()
         keys = re.findall(r'entity: (\w+)', (BASE / 'dashboard.yaml').read_text())
         self.assertGreater(len(keys), 25)
         for key in keys:
             self.assertTrue(f'"{key}"' in sensor_source or key.startswith('fsv_') or key in {'cycle_indoor', 'cycle_outdoor'}, key)
         self.assertNotIn('kitchen_', (BASE / 'dashboard.yaml').read_text())
+
+    def test_controls_tab_contains_climate_and_power_without_overview_toggle(self):
+        import yaml
+        template = yaml.safe_load((BASE / 'dashboard.yaml').read_text())
+        overview = next(v for v in template['views'] if v['path'] == 'overview')
+        self.assertNotIn('heating_power', str(overview))
+        entities = {'heating_control': 'climate.renamed', 'heating_power': 'switch.renamed',
+                    'room_temperature': 'sensor.actual', 'temperature_reference': 'sensor.reference'}
+        config = self.scope['build_dashboard'](template, entities, 'EHS')
+        controls = next(v for v in config['views'] if v['path'] == 'controls')
+        self.assertEqual(controls['cards'][0], {'type': 'thermostat', 'entity': 'climate.renamed',
+                                               'name': 'Heating control'})
+        self.assertEqual(controls['cards'][1]['entities'][0]['entity'], 'switch.renamed')
+        entities.pop('heating_control')
+        config = self.scope['build_dashboard'](template, entities, 'EHS')
+        self.assertNotIn('controls', [v['path'] for v in config['views']])
 
     async def test_local_power_switch_resolves_and_follows_registry_rename(self):
         self.entry.data['local_host'] = '192.0.2.1'

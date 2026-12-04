@@ -13,8 +13,6 @@ views:
         title: At a glance
         show_header_toggle: false
         entities:
-          - entity: switch.samsung_ehs_monitor_heating_power
-            name: Heating power
           - type: custom:samsung-ehs-flow-return-row
             entity: sensor.samsung_ehs_monitor_water_flow_temperature
             return_entity: sensor.samsung_ehs_monitor_water_return_temperature
@@ -114,6 +112,25 @@ views:
         entities:
           - entity: sensor.samsung_ehs_monitor_estimated_thermal_output
             name: Estimated thermal output
+  - title: Controls
+    path: controls
+    icon: mdi:tune
+    cards:
+      - type: thermostat
+        entity: climate.samsung_ehs_monitor_heating_control
+        name: Heating control
+      - type: entities
+        title: Operating controls
+        show_header_toggle: false
+        entities:
+          - entity: switch.samsung_ehs_monitor_heating_power
+            name: Heating power
+          - entity: sensor.samsung_ehs_monitor_temperature_reference
+            name: Temperature reference
+          - entity: sensor.samsung_ehs_monitor_room_temperature
+            name: Controller actual temperature
+          - entity: sensor.samsung_ehs_monitor_cooling_setpoint
+            name: Controller target temperature
   - title: Trends
     path: trends
     icon: mdi:chart-bar

@@ -49,10 +49,12 @@ def resources():
             'outdoor': [{'datetime': '2026-01-01T12:00:00', 'cycledata': outside.hex()}],
             'unit': 'Celsius'},
         '/power/vs/0': {'x.com.samsung.da.power': 'On'},
-        '/mode/vs/0': {'x.com.samsung.da.modes': ['Auto']},
+        '/mode/vs/0': {'x.com.samsung.da.modes': ['Auto'], 'x.com.samsung.da.supportedModes': ['Auto', 'Heat', 'Cool']},
         '/temperatures/indoor/vs/0': {
             'x.com.samsung.da.current': '36.0', 'x.com.samsung.da.desired': '35.5',
-            'x.com.samsung.da.type': 'Water', 'x.com.samsung.da.unit': 'Celsius'},
+            'x.com.samsung.da.type': 'Water', 'x.com.samsung.da.unit': 'Celsius',
+            'x.com.samsung.da.minimum': '30.0', 'x.com.samsung.da.maximum': '50.0',
+            'x.com.samsung.da.increment': '0.5'},
         '/energy/consumption/vs/0': {'x.com.samsung.da.cumulativePower': '389271',
                                     'x.com.samsung.da.cumulativeUnit': 'Wh'},
         '/ehsfsv/vs/0': {'items': [{'setting': '07DB010A01FF380032FFCE0101'},
@@ -113,7 +115,7 @@ class FakeSession:
         body = cbor2.loads(payload)
         self.posts.append((path, body))
         if self.apply_write and self.write_code >> 5 == 2:
-            self.resources['/power/vs/0'].update(body)
+            self.resources['/' + '/'.join(path)].update(body)
         return self.write_code, b''
 
 
@@ -499,6 +501,140 @@ class LocalDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             await scope['async_get_config_entry_diagnostics'](
                 NS(data={}), NS(entry_id='ours', data={'device_id': DEVICE, **config()}))
         client.async_close.assert_awaited_once()
+
+
+class ExtendedControlTests(unittest.TestCase):
+    setUp = TransportTests.setUp
+    def test_mode_contract_and_power_on(self):
+        self.session.resources['/power/vs/0']['x.com.samsung.da.power'] = 'Off'
+        self.client.set_mode('heat')
+        self.assertEqual(self.session.posts, [
+            (['power', 'vs', '0'], {'x.com.samsung.da.power': 'On'}),
+            (['mode', 'vs', '0'], {'x.com.samsung.da.modes': ['Heat']})])
+        self.assertEqual(self.session.gets[-1][0], '/mode/vs/0')
+
+    def test_unadvertised_mode_never_writes(self):
+        self.session.resources['/mode/vs/0']['x.com.samsung.da.supportedModes'] = ['Heat']
+        with self.assertRaisesRegex(api.SmartThingsError, 'not supported'):
+            self.client.set_mode('cool')
+        self.assertEqual(self.session.posts, [])
+
+    def test_target_temperature_contract_and_limits(self):
+        self.client.set_temperature(36)
+        self.assertEqual(self.session.posts, [
+            (['temperatures', 'indoor', 'vs', '0'], {'x.com.samsung.da.desired': '36.0'})])
+        for value in (29, 51, 35.6, float('nan'), float('inf'), True):
+            with self.assertRaisesRegex(api.SmartThingsError, 'limits and step'):
+                self.client.set_temperature(value)
+        self.assertEqual(len(self.session.posts), 1)
+
+    def test_unknown_temperature_bounds_never_write(self):
+        del self.session.resources['/temperatures/indoor/vs/0']['x.com.samsung.da.minimum']
+        with self.assertRaisesRegex(api.SmartThingsError, 'limits and step'):
+            self.client.set_temperature(36)
+        self.assertEqual(self.session.posts, [])
+
+    def test_temperature_uses_native_fahrenheit_units(self):
+        rep = self.session.resources['/temperatures/indoor/vs/0']
+        rep.update({'x.com.samsung.da.unit': 'Fahrenheit', 'x.com.samsung.da.minimum': '68',
+                    'x.com.samsung.da.maximum': '122', 'x.com.samsung.da.increment': '0.5'})
+        self.client.set_temperature(35)
+        self.assertEqual(self.session.posts[-1][1], {'x.com.samsung.da.desired': '95.0'})
+        controls = local.status_from_resources(self.session.resources, NOW)['_local_controls']
+        self.assertEqual(controls['minimum_temperature'], 20)
+        self.assertEqual(controls['maximum_temperature'], 50)
+        self.assertAlmostEqual(controls['temperature_step'], 0.5 * 5 / 9)
+
+    def test_ignored_mode_and_target_commands_are_not_repeated(self):
+        self.session.apply_write = False
+        with patch.object(transport.time, 'sleep'):
+            for call in (lambda: self.client.set_mode('heat'), lambda: self.client.set_temperature(36)):
+                with self.assertRaisesRegex(api.SmartThingsError, 'not confirmed'):
+                    call()
+        self.assertEqual(len(self.session.posts), 2)
+
+
+class ClimateTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        from enum import StrEnum
+        class HVACMode(StrEnum):
+            OFF = 'off'
+            HEAT = 'heat'
+            COOL = 'cool'
+            AUTO = 'auto'
+        class CoordinatorEntity:
+            def __init__(self, coordinator):
+                self.coordinator = coordinator
+            @property
+            def available(self):
+                return self.coordinator.last_update_success
+        self.coordinator = NS(device_id='old-cloud-id', client=NS(set_power=AsyncMock(),
+                              set_mode=AsyncMock(), set_temperature=AsyncMock()),
+                              data=local.status_from_resources(resources(), NOW),
+                              last_update_success=True, async_refresh=AsyncMock(), record_failure=Mock())
+        scope = production('climate.py', dict(
+            CoordinatorEntity=CoordinatorEntity, ClimateEntity=object, HVACMode=HVACMode,
+            ClimateEntityFeature=NS(TARGET_TEMPERATURE=1, TURN_ON=2, TURN_OFF=4),
+            UnitOfTemperature=NS(CELSIUS='°C'), ATTR_TEMPERATURE='temperature',
+            DOMAIN='samsung_ehs_monitor', field=decoder.field,
+            number=lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+            SmartThingsError=api.SmartThingsError, HomeAssistantError=RuntimeError))
+        self.entity = scope['SamsungEHSClimate'](self.coordinator)
+        self.setup = scope['async_setup_entry']
+        self.modes = HVACMode
+        self.scope = scope
+
+    async def test_native_temperature_api_does_not_override_deprecated_properties(self):
+        class NativeClimateEntity:
+            @property
+            def native_temperature_unit(self):
+                return self._attr_native_temperature_unit
+        self.scope['ClimateEntity'] = NativeClimateEntity
+        updated = production('climate.py', self.scope)['SamsungEHSClimate']
+        entity = updated(self.coordinator)
+        self.assertEqual(entity.native_temperature_unit, '°C')
+        self.assertEqual(entity.native_current_temperature, 36)
+        self.assertEqual(entity.native_target_temperature, 35.5)
+        self.assertNotIn('current_temperature', updated.__dict__)
+        self.assertNotIn('target_temperature', updated.__dict__)
+        self.assertNotIn('_attr_temperature_unit', updated.__dict__)
+
+    async def test_reported_limits_modes_temperature_and_existing_device_identity(self):
+        self.assertEqual(self.entity._attr_unique_id, 'old-cloud-id_heating_control')
+        self.assertEqual(self.entity.hvac_modes, ['off', 'auto', 'heat', 'cool'])
+        self.assertEqual(self.entity.hvac_mode, 'auto')
+        self.assertEqual((self.entity.min_temp, self.entity.max_temp, self.entity.target_temperature_step), (30, 50, 0.5))
+        self.assertEqual(self.entity.current_temperature, 36)
+        self.assertEqual(self.entity.target_temperature, 35.5)
+        self.assertTrue(self.entity.available)
+        self.coordinator.data['_local_controls']['minimum_temperature'] = None
+        self.assertFalse(self.entity.available)
+
+    async def test_set_mode_temperature_and_power_delegate_and_refresh(self):
+        await self.entity.async_set_hvac_mode(self.modes.HEAT)
+        self.coordinator.client.set_mode.assert_awaited_once_with('heat')
+        await self.entity.async_set_temperature(temperature=36)
+        self.coordinator.client.set_temperature.assert_awaited_once_with(36)
+        await self.entity.async_turn_on()
+        await self.entity.async_set_hvac_mode(self.modes.OFF)
+        self.assertEqual([c.args for c in self.coordinator.client.set_power.call_args_list], [(True,), (False,)])
+        self.assertEqual(self.coordinator.async_refresh.await_count, 4)
+        self.assertEqual(self.entity.target_temperature, 35.5)  # No optimistic setpoint.
+
+    async def test_rejected_command_refreshes_partial_state_and_reports_error(self):
+        self.coordinator.client.set_mode.side_effect = api.SmartThingsError('mode rejected')
+        with self.assertRaisesRegex(RuntimeError, 'mode rejected'):
+            await self.entity.async_set_hvac_mode(self.modes.HEAT)
+        self.coordinator.async_refresh.assert_awaited_once()
+        self.coordinator.record_failure.assert_called_once()
+
+    async def test_cloud_entries_do_not_get_climate_controls(self):
+        add = Mock()
+        hass = NS(data={'samsung_ehs_monitor': {'ours': self.coordinator}})
+        await self.setup(hass, NS(entry_id='ours', data={'token': 'secret'}), add)
+        add.assert_not_called()
+        await self.setup(hass, NS(entry_id='ours', data={'local_host': '192.0.2.1'}), add)
+        self.assertEqual(len(add.call_args.args[0]), 1)
 
 
 if __name__ == '__main__':

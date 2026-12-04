@@ -208,3 +208,72 @@ class LocalTransport:
             raise SmartThingsError("Power command accepted, but the requested state was not confirmed")
         except (SmartThingsError, SmartThingsLocalError, OSError) as exc:
             self._translate_error(exc)
+
+    def _write_verified(self, href, body, matches, label):
+        """One UPDATE followed by confirmation reads; never repeat a write."""
+        code, _ = self._session.post(href.strip('/').split('/'), cbor2.dumps(body), timeout=8)
+        if code in (0x81, 0x83):
+            raise SmartThingsAuthError(f"The appliance refused the local {label} command")
+        if code >> 5 != 2:
+            raise SmartThingsError(f"The appliance rejected the {label} command")
+        for attempt in range(3):
+            if attempt:
+                time.sleep(0.5)
+            if matches(self._read(href)):
+                return
+        raise SmartThingsError(f"The requested {label} was not confirmed")
+
+    def set_mode(self, mode):
+        """Select an advertised mode and enable operation, as LocalThings does."""
+        try:
+            self._connect()
+            wanted = {'heat': 'Heat', 'cool': 'Cool', 'auto': 'Auto'}.get(mode)
+            rep = self._read('/mode/vs/0')
+            supported = rep.get('x.com.samsung.da.supportedModes')
+            if wanted is None or not isinstance(supported, list) or wanted not in supported:
+                raise SmartThingsError('The requested operating mode is not supported by this heat pump')
+            self.set_power(True)
+            if rep.get('x.com.samsung.da.modes') == [wanted]:
+                return
+            self._write_verified('/mode/vs/0', {'x.com.samsung.da.modes': [wanted]},
+                                 lambda after: after.get('x.com.samsung.da.modes') == [wanted],
+                                 'operating mode')
+        except (SmartThingsError, SmartThingsLocalError, OSError) as exc:
+            self._translate_error(exc)
+
+    def set_temperature(self, temperature):
+        """Validate the live native-unit range/step before changing the target."""
+        from math import isclose, isfinite
+
+        try:
+            self._connect()
+            rep = self._read('/temperatures/indoor/vs/0')
+            unit = rep.get('x.com.samsung.da.unit')
+            try:
+                if isinstance(temperature, bool):
+                    raise ValueError
+                value = float(temperature)
+                minimum = float(rep['x.com.samsung.da.minimum'])
+                maximum = float(rep['x.com.samsung.da.maximum'])
+                step = float(rep['x.com.samsung.da.increment'])
+                if unit in ('Fahrenheit', 'F', '°F'):
+                    value = value * 9 / 5 + 32
+                elif unit not in ('Celsius', 'C', '°C'):
+                    raise ValueError
+                if (not all(isfinite(x) for x in (value, minimum, maximum, step)) or step <= 0
+                        or minimum >= maximum or not minimum <= value <= maximum
+                        or not isclose((value - minimum) / step, round((value - minimum) / step), abs_tol=1e-6)):
+                    raise ValueError
+            except (TypeError, KeyError, ValueError, OverflowError):
+                raise SmartThingsError('Target temperature must match the heat pump temperature limits and step') from None
+            def matches(after):
+                try:
+                    return isclose(float(after['x.com.samsung.da.desired']), value, abs_tol=1e-5)
+                except (KeyError, TypeError, ValueError):
+                    return False
+            if matches(rep):
+                return
+            self._write_verified('/temperatures/indoor/vs/0',
+                                 {'x.com.samsung.da.desired': str(float(value))}, matches, 'target temperature')
+        except (SmartThingsError, SmartThingsLocalError, OSError) as exc:
+            self._translate_error(exc)
