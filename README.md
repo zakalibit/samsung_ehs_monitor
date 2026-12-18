@@ -69,7 +69,7 @@ Connection reuse follows the built-in integration's [runtime client and refresh 
 - Electrical input power displays 0 W for valid readings at or below zero, with COP unknown. Missing, unknown, unavailable, nonfinite or unsupported-unit readings remain unknown. Negative readings are still excluded from daily energy/COP accounting; the display clamp does not change those calculations.
 - When an external source is selected, Samsung raw power is never substituted automatically and Samsung power-report freshness is not required for live COP. Valid recent thermal packets are still required. Power reports are timestamped using Home Assistant last_reported (or last_updated); rereading a state does not make an old report fresh. Without a report within 90 seconds, live COP remains unknown; the latest candidate is retained only in diagnostic attributes.
 - Source entity and unit are exposed as attributes of electrical input power and live COP. The same source remains configured across restarts. If the sensor is renamed or removed, reselect it in Configure.
-- Samsung raw power, electrical energy and energy difference remain available as separate diagnostic measurements.
+- Samsung raw power and accumulated electrical energy remain available as separate diagnostic measurements.
 - With no external sensor selected, the integration uses Samsung power: use device presentation metadata for EHS power scaling and require recent electricity-report timestamps for live COP.
 
 ## Seven-day COP scope

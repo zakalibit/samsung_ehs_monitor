@@ -4,6 +4,7 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -86,7 +87,7 @@ class SamsungEHSSensor(CoordinatorEntity, SensorEntity):
                 "electricity_7d_source": "Samsung accumulated energy counter",
                 **(self.coordinator.data.get("_cop_match", {}) if self.key == "estimated_cop" else {}),
             }
-        if self.key in {"energy", "deltaEnergy", "power_raw", "electrical_input_power", "electrical_input_power_kw", "estimated_cop"}:
+        if self.key in {"energy", "power_raw", "electrical_input_power", "electrical_input_power_kw", "estimated_cop"}:
             report = read(self.coordinator.data, "main", "powerConsumptionReport", "powerConsumption")
             report = report if isinstance(report, dict) else {}
             return {
@@ -125,6 +126,12 @@ class SamsungEHSLogSensor(SamsungEHSSensor):
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
+    # Remove the retired reported energy difference sensor from existing installations.
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if (entity.platform == DOMAIN and entity.domain == "sensor"
+                and entity.unique_id == f"{coordinator.device_id}_deltaEnergy"):
+            registry.async_remove(entity.entity_id)
     definitions = [
         ("room_temperature", "Room temperature", "INDOOR1", "temperatureMeasurement", "temperature", "°C"),
         ("heating_status", "Heating status", "INDOOR1", "switch", "switch", None),
@@ -147,13 +154,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         ))
 
     # Match official SmartThings integration: Wh -> kWh and energy TOTAL_INCREASING.
-    for key, name in (("energy", "Electrical energy"), ("deltaEnergy", "Electrical energy difference")):
-        entities.append(SamsungEHSSensor(
-            coordinator, key, name,
-            lambda d, k=key: (x / 1000 if isinstance((x := power(d, k)), (int, float)) else None),
-            unit="kWh", device_class=SensorDeviceClass.ENERGY, diagnostic=True,
-            state_class=SensorStateClass.TOTAL_INCREASING if key == "energy" else SensorStateClass.TOTAL,
-        ))
+    entities.append(SamsungEHSSensor(
+        coordinator, "energy", "Electrical energy",
+        lambda d: (x / 1000 if isinstance((x := power(d, "energy")), (int, float)) else None),
+        unit="kWh", device_class=SensorDeviceClass.ENERGY, diagnostic=True,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ))
     entities.append(SamsungEHSSensor(
         coordinator, "power_raw", "Electrical power (raw)",
         lambda d: power(d, "power"), diagnostic=True,

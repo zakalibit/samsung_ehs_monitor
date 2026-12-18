@@ -41,8 +41,6 @@ views:
             name: Compressor
           - entity: sensor.samsung_ehs_monitor_electrical_energy
             name: Electrical energy (reported counter)
-          - entity: sensor.samsung_ehs_monitor_electrical_energy_difference
-            name: Electrical energy difference (reported)
       - type: entities
         title: Estimated performance
         show_header_toggle: false

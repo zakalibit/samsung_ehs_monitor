@@ -153,7 +153,14 @@ class SensorSetupTests(unittest.IsolatedAsyncioTestCase):
         coordinator.data['_decoded'].update(water_flow_temperature=34, thermal_power=4.188)
         Sensor = SensorTests().sensor_class()
         Log = external.production_class('sensor.py', 'SamsungEHSLogSensor', {'SamsungEHSSensor': Sensor})
+        registry = Mock()
+        registered = [
+            NS(platform='samsung_ehs_monitor', domain='sensor', unique_id='test_deltaEnergy', entity_id='sensor.old_difference'),
+            NS(platform='samsung_ehs_monitor', domain='sensor', unique_id='test_energy', entity_id='sensor.energy'),
+            NS(platform='samsung_ehs_monitor', domain='sensor', unique_id='other_deltaEnergy', entity_id='sensor.other_difference'),
+        ]
         scope = dict(HomeAssistant=object, ConfigEntry=object, DOMAIN='samsung_ehs_monitor',
+                     er=NS(async_get=Mock(return_value=registry), async_entries_for_config_entry=Mock(return_value=registered)),
                      SamsungEHSSensor=Sensor, SamsungEHSLogSensor=Log,
                      read=external.d.field, cycle=lambda data, kind: None, power=lambda data, key: None,
                      SensorDeviceClass=NS(TEMPERATURE='temperature', POWER='power', ENERGY='energy', FREQUENCY='frequency'),
@@ -170,6 +177,9 @@ class SensorSetupTests(unittest.IsolatedAsyncioTestCase):
         await scope['async_setup_entry'](NS(data={'samsung_ehs_monitor': {'test': coordinator}}),
                                          NS(entry_id='test'), entities.extend)
         by_key = {entity.key: entity for entity in entities}
+        registry.async_remove.assert_called_once_with('sensor.old_difference')
+        self.assertNotIn('deltaEnergy', by_key)
+        self.assertEqual(by_key['energy']._attr_state_class, 'total_increasing')
         for key, value in coordinator.data['_decoded'].items():
             self.assertEqual(by_key[key].native_value, value)
         coordinator.data['_decoded']['water_flow_temperature'] = None
