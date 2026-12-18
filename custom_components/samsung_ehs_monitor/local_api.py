@@ -115,8 +115,17 @@ def status_from_resources(resources, received):
     }
     increment = _numeric(temp.get(_PREFIX + "increment"))
     controls["temperature_step"] = (increment * 5 / 9 if unit in ("Fahrenheit", "F", "°F") else increment)
-    return {"components": {"main": main, "INDOOR1": indoor}, "_source": "Local OCF",
-            "_local_controls": controls}
+    status = {"components": {"main": main, "INDOOR1": indoor}, "_source": "Local OCF",
+              "_local_controls": controls}
+    overview = resources.get("/overview/vs/0", {})
+    if _PREFIX + "waterpressure" in overview:
+        raw_pressure = overview[_PREFIX + "waterpressure"]
+        # The overview reports decimal strings such as "1,6".
+        if isinstance(raw_pressure, str):
+            raw_pressure = raw_pressure.replace(",", ".")
+        pressure = _numeric(raw_pressure)
+        status["_local_water_pressure"] = pressure if pressure is not None and pressure >= 0 else None
+    return status
 
 
 class LocalEHSClient:

@@ -27,6 +27,8 @@ views:
           - entity: water_flow_rate
             name: Water flow
             icon: mdi:waves-arrow-right
+          - entity: water_pressure
+            name: Water pressure
           - entity: thermal_power
             name: Estimated heat
             icon: mdi:heat-wave

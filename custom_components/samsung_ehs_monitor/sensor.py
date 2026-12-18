@@ -164,6 +164,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         coordinator, "power_raw", "Electrical power (raw)",
         lambda d: power(d, "power"), diagnostic=True,
     ))
+    if coordinator.data.get("_source") == "Local OCF" and (
+            "_local_water_pressure" in coordinator.data
+            or registry.async_get_entity_id("sensor", DOMAIN, f"{coordinator.device_id}_water_pressure")):
+        entities.append(SamsungEHSSensor(
+            coordinator, "water_pressure", "Water pressure",
+            lambda d: d.get("_local_water_pressure"), unit="bar",
+            device_class=SensorDeviceClass.PRESSURE, state_class=SensorStateClass.MEASUREMENT,
+        ))
 
     settings = read(coordinator.data, "main", "samsungce.ehsFsvSettings", "fsvSettings") or []
     for setting in settings:

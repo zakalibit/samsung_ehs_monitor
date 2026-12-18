@@ -169,6 +169,21 @@ class DashboardTests(unittest.IsolatedAsyncioTestCase):
         subprocess.run([sys.executable, 'scripts/generate_dashboard_example.py', '--check'],
                        cwd=BASE.parents[1], check=True, capture_output=True)
 
+    async def test_water_pressure_follows_water_flow_for_local_devices(self):
+        import yaml
+        template = yaml.safe_load((BASE / 'dashboard.yaml').read_text())
+        self.entities.extend([self.entity('water_flow_rate', 'sensor.flow'),
+                              self.entity('water_pressure', 'sensor.renamed_pressure')])
+        dashboard = self.scope['SamsungEHSDashboard'](self.hass, self.entry, template, 'ehs-test')
+        config = await dashboard.async_load(False)
+        rows = config['views'][0]['cards'][0]['entities']
+        self.assertNotIn('sensor.renamed_pressure', [row['entity'] for row in rows])
+        self.entry.data['local_host'] = '192.0.2.1'
+        config = await dashboard.async_load(False)
+        rows = config['views'][0]['cards'][0]['entities']
+        ids = [row['entity'] for row in rows]
+        self.assertEqual(ids[ids.index('sensor.flow') + 1], 'sensor.renamed_pressure')
+
     def test_weather_curve_resolves_available_roles_after_renames(self):
         template = {'views': [{'cards': [{'type': 'custom:samsung-ehs-weather-curve-card',
             'entities': [{'entity': 'fsv_2011', 'role': 'outdoor_cold'},

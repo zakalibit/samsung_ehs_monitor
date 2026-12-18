@@ -151,6 +151,7 @@ class SensorSetupTests(unittest.IsolatedAsyncioTestCase):
         coordinator, _ = external.ExternalPowerTests().make()
         coordinator.data['_decoded'] = external.d.combine_samples()
         coordinator.data['_decoded'].update(water_flow_temperature=34, thermal_power=4.188)
+        coordinator.data.update(_source='Local OCF', _local_water_pressure=1.6)
         Sensor = SensorTests().sensor_class()
         Log = external.production_class('sensor.py', 'SamsungEHSLogSensor', {'SamsungEHSSensor': Sensor})
         registry = Mock()
@@ -163,7 +164,7 @@ class SensorSetupTests(unittest.IsolatedAsyncioTestCase):
                      er=NS(async_get=Mock(return_value=registry), async_entries_for_config_entry=Mock(return_value=registered)),
                      SamsungEHSSensor=Sensor, SamsungEHSLogSensor=Log,
                      read=external.d.field, cycle=lambda data, kind: None, power=lambda data, key: None,
-                     SensorDeviceClass=NS(TEMPERATURE='temperature', POWER='power', ENERGY='energy', FREQUENCY='frequency'),
+                     SensorDeviceClass=NS(TEMPERATURE='temperature', POWER='power', ENERGY='energy', FREQUENCY='frequency', PRESSURE='pressure'),
                      SensorStateClass=NS(TOTAL_INCREASING='total_increasing', TOTAL='total', MEASUREMENT='measurement'))
         tree = ast.parse((external.BASE / 'sensor.py').read_text())
         helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
@@ -180,6 +181,23 @@ class SensorSetupTests(unittest.IsolatedAsyncioTestCase):
         registry.async_remove.assert_called_once_with('sensor.old_difference')
         self.assertNotIn('deltaEnergy', by_key)
         self.assertEqual(by_key['energy']._attr_state_class, 'total_increasing')
+        pressure = by_key['water_pressure']
+        self.assertEqual(pressure.native_value, 1.6)
+        self.assertEqual(pressure._attr_native_unit_of_measurement, 'bar')
+        self.assertEqual(pressure._attr_device_class, 'pressure')
+        self.assertEqual(pressure._attr_state_class, 'measurement')
+        coordinator.data.pop('_local_water_pressure')
+        self.assertIsNone(pressure.native_value)
+        registry.async_get_entity_id.return_value = None
+        entities = []
+        await scope['async_setup_entry'](NS(data={'samsung_ehs_monitor': {'test': coordinator}}),
+                                         NS(entry_id='test'), entities.extend)
+        self.assertNotIn('water_pressure', {entity.key for entity in entities})
+        registry.async_get_entity_id.return_value = 'sensor.water_pressure'
+        entities = []
+        await scope['async_setup_entry'](NS(data={'samsung_ehs_monitor': {'test': coordinator}}),
+                                         NS(entry_id='test'), entities.extend)
+        self.assertIn('water_pressure', {entity.key for entity in entities})
         for key, value in coordinator.data['_decoded'].items():
             self.assertEqual(by_key[key].native_value, value)
         coordinator.data['_decoded']['water_flow_temperature'] = None

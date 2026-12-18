@@ -161,6 +161,18 @@ class MappingTests(unittest.TestCase):
             energy['x.com.samsung.da.cumulativePower'] = value
             self.assertEqual(report(), {})
 
+    def test_overview_pressure_accepts_decimal_commas_and_missing_values(self):
+        raw = resources()
+        self.assertNotIn('_local_water_pressure', local.status_from_resources(raw, NOW))
+        for value, expected in (('1,6', 1.6), ('1.6', 1.6), (1.6, 1.6), ('0', 0),
+                                (None, None), ('Disable', None), ('NaN', None),
+                                ('Infinity', None), (True, None), (-1, None)):
+            with self.subTest(value=value):
+                raw['/overview/vs/0'] = {'x.com.samsung.da.waterpressure': value}
+                result = local.status_from_resources(raw, NOW)
+                api.validate_status(result)
+                self.assertEqual(result['_local_water_pressure'], expected)
+
     def test_source_time_not_replaced_with_receipt_time(self):
         raw = resources()
         for timestamp, expected in [('2026-01-01T13:00:00+01:00', NOW), ('2026-01-01T12:00:00Z', NOW),
@@ -227,6 +239,15 @@ class TransportTests(unittest.TestCase):
         result, _ = self.client.read_status()
         self.assertNotIn('/ehsfsv/vs/0', result)
         self.assertIn('/ehscycle/vs/0', result)
+        self.assertNotIn('/overview/vs/0', result)
+
+    def test_overview_is_read_in_batch_and_direct_fallback(self):
+        self.session.resources['/overview/vs/0'] = {'x.com.samsung.da.waterpressure': '1,6'}
+        for mode in ('batch', 'flat'):
+            self.session.batch_mode = mode
+            result, received = self.client.read_status()
+            self.assertEqual(local.status_from_resources(result, received)['_local_water_pressure'], 1.6)
+        self.assertIn('/overview/vs/0', [href for href, _ in self.session.gets])
 
     def test_wrong_device_or_model_is_rejected_and_closed(self):
         self.session.identity = OTHER

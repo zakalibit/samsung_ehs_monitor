@@ -29,7 +29,7 @@ CLIENT_UUID = "ab0b0ac4-aae9-4958-a04d-8ec36fe1b2f9"
 READ_HREFS = (
     "/information/vs/0", "/ehscycle/vs/0", "/energy/consumption/vs/0",
     "/power/vs/0", "/mode/vs/0", "/temperatures/indoor/vs/0",
-    "/ehsfsv/vs/0", "/option/outgoing/vs/0",
+    "/ehsfsv/vs/0", "/option/outgoing/vs/0", "/overview/vs/0",
 )
 
 

@@ -69,7 +69,8 @@ class SamsungEHSDashboard(LovelaceConfig):
             for entity in er.async_entries_for_config_entry(
                 er.async_get(self.hass), self.entry.entry_id)
             if entity.platform == DOMAIN and entity.domain in {"sensor", "switch", "climate"}
-            and (entity.domain == "sensor" or self.entry.data.get("local_host"))
+            and (self.entry.data.get("local_host") or (
+                entity.domain == "sensor" and entity.unique_id != f"{prefix}water_pressure"))
             and entity.unique_id.startswith(prefix) and entity.disabled_by is None
         }
         self._entity_ids = set(sensors.values())

@@ -31,6 +31,8 @@ views:
           - entity: sensor.samsung_ehs_monitor_water_flow_rate
             name: Water flow
             icon: mdi:waves-arrow-right
+          - entity: sensor.samsung_ehs_monitor_water_pressure
+            name: Water pressure
           - entity: sensor.samsung_ehs_monitor_estimated_thermal_output
             name: Estimated heat
             icon: mdi:heat-wave
